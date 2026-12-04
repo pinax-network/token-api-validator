@@ -1,9 +1,35 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { BaseError, HttpRequestError, RpcRequestError } from 'viem';
-import { bytes32ToString, classifyViemError, stripRpcApiKey } from './rpc.js';
+import { logger } from '../logger.js';
+import * as registry from '../registry.js';
+import { bytes32ToString, classifyViemError, RpcProvider, stripRpcApiKey } from './rpc.js';
 
 const RPC_URL = 'https://rpc.example.com';
 const DUMMY_KEY = 'abcdef1234567890abcdef1234567890abcdef1234567890';
+
+test('fetchBalances redacts a keyed URL echoed in an HTTP error before logging it', async () => {
+    const key = 'test-Key_123';
+    const url = `https://eth.rpc.pinax.network/v1/${key}/`;
+    const contract = '0x0000000000000000000000000000000000000001';
+    const holder = '0x0000000000000000000000000000000000000002';
+    const rpcUrl = spyOn(registry, 'getRpcUrl').mockReturnValue(url);
+    const fetch = spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ error: { message: `Access denied for ${url}` } }, { status: 401 })
+    );
+    const warn = spyOn(logger, 'warn').mockReturnValue(undefined);
+    try {
+        await new RpcProvider().fetchBalances('mainnet', contract, [holder], new Map([[holder, 100]]));
+        expect(warn).toHaveBeenCalledTimes(1);
+        const message = warn.mock.calls[0]?.[0];
+        expect(message).toContain('1 forbidden — HTTP 401');
+        expect(message).toContain('Access denied for https://eth.rpc.pinax.network/');
+        expect(message).not.toContain(key);
+    } finally {
+        warn.mockRestore();
+        fetch.mockRestore();
+        rpcUrl.mockRestore();
+    }
+});
 
 function httpError(status: number) {
     return new HttpRequestError({ url: RPC_URL, status });

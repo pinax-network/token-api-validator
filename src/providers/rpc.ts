@@ -329,7 +329,7 @@ export class RpcProvider implements Provider {
                     ? ` — HTTP ${status}: ${reason.details}`
                     : ` — ${reason.shortMessage} (${reason.details})`;
             }
-            logger.warn(`RPC balanceOf failures for ${contract} on ${network}: ${summary}${detail}`);
+            logger.warn(stripRpcApiKey(`RPC balanceOf failures for ${contract} on ${network}: ${summary}${detail}`));
         }
 
         const hasSuccesses = entries.some((e) => e.value !== null);
